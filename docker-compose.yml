@@ -1,72 +1,69 @@
-version: "3.7"
 services:
   mongodb:
     image: mongo:8.0.38
-    container_name: 'mongo'
     restart: always
+    profiles:
+      - local-mongo
     ports:
-      - 27017:27017
+      - "127.0.0.1:27017:27017"
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.runCommand('ping').ok"]
       interval: 30s
       timeout: 10s
       retries: 5
-    networks:
-      - backend_services
-  rabbitmq:
-    image: rabbitmq:3.11.17-management-alpine
-    container_name: 'rabbitmq'
-    restart: always
-    environment:
-      - "RABBITMQ_DEFAULT_USER=username"
-      - "RABBITMQ_DEFAULT_PASS=password"
-    ports:
-      - 15672:15672
-      - 5672:5672
-    healthcheck:
-      test: ["CMD", "rabbitmqctl", "status"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
     volumes:
-      - ./enabled_plugins:/etc/rabbitmq/enabled_plugins
+      - mongo-data:/data/db
     networks:
       - backend_services
-  order-service:
-    image: ramymohamed/order-service:latest
-    container_name: 'order-service'
+
+  product-service:
+    build: ../product-service
     restart: always
     ports:
-      - 3000:3000
+      - "127.0.0.1:3002:3002"
+    environment:
+      - MONGO_URI=${MONGO_URI}
+      - MONGO_DATABASE=bestbuy
+    networks:
+      - backend_services
+
+  order-service:
+    build: ../order-service
+    restart: always
+    ports:
+      - "127.0.0.1:3000:3000"
     healthcheck:
-      test: ["CMD", "wget", "-O", "/dev/null", "-q", "http://order-service:3000/health"]
+      test: ["CMD", "wget", "-O", "/dev/null", "-q", "http://localhost:3000/health"]
       interval: 30s
       timeout: 10s
       retries: 5
     environment:
-      - ORDER_QUEUE_HOSTNAME=rabbitmq
-      - ORDER_QUEUE_PORT=5672
-      - ORDER_QUEUE_USERNAME=username
-      - ORDER_QUEUE_PASSWORD=password
+      - SERVICE_BUS_SEND_CONNECTION_STRING=${SERVICE_BUS_SEND_CONNECTION_STRING}
       - ORDER_QUEUE_NAME=orders
-      - ORDER_QUEUE_RECONNECT_LIMIT=3
+      - PRODUCT_SERVICE_URL=http://product-service:3002
     networks:
       - backend_services
     depends_on:
-      rabbitmq:
-        condition: service_healthy
-  virtual-customer:
-    image: macl0379/virtual-customer:latest
-    container_name: 'virtual-customer'
+      - product-service
+
+  makeline-service:
+    build: .
     restart: always
+    ports:
+      - "127.0.0.1:3001:3001"
     environment:
-      - ORDER_SERVICE_URL=http://order-service:3000/
-      - ORDERS_PER_HOUR=60
+      - ORDER_DB_URI=${MONGO_URI}
+      - ORDER_DB_NAME=bestbuy
+      - SERVICE_BUS_LISTEN_CONNECTION_STRING=${SERVICE_BUS_LISTEN_CONNECTION_STRING}
+      - ORDER_QUEUE_NAME=orders
+      - EVENT_HUB_CONNECTION_STRING=${EVENT_HUB_CONNECTION_STRING:-}
+      - EVENT_HUB_NAME=retail-events
     networks:
       - backend_services
-    depends_on:
-      order-service:
-        condition: service_healthy
+
 networks:
   backend_services:
     driver: bridge
+
+volumes:
+  mongo-data:

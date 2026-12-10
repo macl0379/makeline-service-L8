@@ -1,5 +1,5 @@
 # Use the official Go 1.25 image as the build stage
-FROM golang:1.25-bookworm AS builder
+FROM golang:1.27-alpine AS builder
 
 # Set the working directory inside the container
 WORKDIR /app
