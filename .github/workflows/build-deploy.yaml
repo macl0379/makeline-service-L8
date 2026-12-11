@@ -1,0 +1,59 @@
+name: Build and deploy
+on:
+  push:
+    branches: [final-project]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to existing AKS Deployment
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: deploy-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  IMAGE: docker.io/${{ vars.DOCKERHUB_USERNAME }}/makeline-service
+  COMPONENT: makeline-service
+  NAMESPACE: ${{ vars.AKS_NAMESPACE }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Log in to Docker Hub
+        env:
+          DOCKER_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKER_USER: ${{ vars.DOCKERHUB_USERNAME }}
+        run: echo "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
+      - name: Build and push commit-tagged image
+        run: |
+          docker build -t "$IMAGE:$GITHUB_SHA" .
+          docker push "$IMAGE:$GITHUB_SHA"
+  deploy:
+    needs: build
+    if: vars.ENABLE_DEPLOYMENT == 'true' && github.ref == 'refs/heads/final-project' && (github.event_name == 'push' || inputs.deploy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Install kubectl and kubelogin
+        run: az aks install-cli
+      - name: Set AKS context
+        env:
+          RESOURCE_GROUP: ${{ vars.AKS_RESOURCE_GROUP }}
+          CLUSTER: ${{ vars.AKS_CLUSTER_NAME }}
+        run: |
+          az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$CLUSTER" --overwrite-existing
+          kubelogin convert-kubeconfig -l azurecli
+      - name: Deploy this service and verify rollout
+        run: |
+          kubectl -n "$NAMESPACE" set image "deployment/$COMPONENT" "$COMPONENT=$IMAGE:$GITHUB_SHA"
+          kubectl -n "$NAMESPACE" rollout status "deployment/$COMPONENT" --timeout=300s
+          kubectl -n "$NAMESPACE" get deployment "$COMPONENT" -o wide

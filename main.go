@@ -39,11 +39,11 @@ func main() {
     ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
     defer stop()
     client,err:=mongo.Connect(options.Client().ApplyURI(must("ORDER_DB_URI")))
-    if err!=nil { log.Fatal("Mongo configuration failed") }
+    if err!=nil { log.Fatal("Mongo configuration failed:", err) }
     defer client.Disconnect(context.Background())
     work,cancel:=context.WithTimeout(ctx,15*time.Second)
     err=client.Ping(work,nil); cancel()
-    if err!=nil { log.Fatal("Mongo ping failed") }
+    if err!=nil { log.Fatal("Mongo ping failed:", err) }
     db:=client.Database(env("ORDER_DB_NAME","bestbuy")).Collection("orders")
     work,cancel=context.WithTimeout(ctx,20*time.Second)
     _,err=db.Indexes().CreateOne(work,mongo.IndexModel{Keys:bson.D{{Key:"createdAt",Value:-1}}}); cancel()
