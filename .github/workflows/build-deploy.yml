@@ -27,7 +27,7 @@ jobs:
         env:
           DOCKER_TOKEN: ${{ secrets.DOCKER_PASSWORD }}
           DOCKER_USER: ${{ secrets.DOCKER_USER }}
-        run: echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USER" --password-stdin
+        run: echo "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
       - name: Build and push commit-tagged image
         run: |
           docker build -t "$IMAGE:$GITHUB_SHA" .
