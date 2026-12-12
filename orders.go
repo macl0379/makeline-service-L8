@@ -33,6 +33,7 @@ type Order struct {
     SubtotalCents int64 `json:"subtotalCents" bson:"subtotalCents"`
     Currency string `json:"currency" bson:"currency"`
     Version int `json:"version" bson:"version"`
+    InventoryState string `json:"-" bson:"inventoryState,omitempty"`
     AnalyticsPending bool `json:"-" bson:"analyticsPending"`
 }
 type Command struct {
